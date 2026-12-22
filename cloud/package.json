@@ -1,0 +1,14 @@
+{
+  "name": "historia-cloud-tests",
+  "private": true,
+  "type": "module",
+  "description": "Test tool only. Nothing here is part of the website or the service.",
+  "scripts": {
+    "build": "worker-build --release",
+    "build:crash-test": "worker-build --release --out-dir build-crash --features crash-test",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1"
+  }
+}
