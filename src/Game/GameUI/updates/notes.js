@@ -54,6 +54,25 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // This fork's cloud saves (cloud/, runtime/cloudSaves.js): the open game's export zip kept online after every turn and
+    // opened on another device the way Import opens one. Only shown where the site answers /cloud/v1/me.
+    id: "2026-12-cloud-saves",
+    kind: "minor",
+    date: "2026-12-22",
+    banners: [
+      {
+        title: "Your game follows you",
+        items: [
+          "The game you are playing now saves itself online after every turn, with its chats and advisor.",
+          "Sign in on your phone or another computer and press Continue on the Games page to carry on from the same turn.",
+          "Older copies are kept: open Older copies under Cloud saves to go back to one.",
+          "If two devices played the same game, you are asked which one to keep.",
+          "If a turn could not be saved online, the game says so and tries again.",
+        ],
+      },
+    ],
+  },
+  {
     // Import Game / Import Scenario said nothing when a file was refused (the error went to the scenario drawer, which is
     // closed on those pages); the difficulty picker opened behind the Scenarios page after the Carbon change.
     id: "2026-11-import-errors",

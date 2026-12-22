@@ -48,6 +48,7 @@ import {
 import { FallbackSwitchNotice } from "./fallbackSwitchNotice.jsx";
 import { AgentWaitingNotice } from "./agentWaitingNotice.jsx";
 import { BordersFallbackNotice } from "./bordersFallbackNotice.jsx";
+import { CloudSaveNotice } from "./cloudSaveNotice.jsx";
 import { PLAYER_ACTIVITY_EVENTS, createPlayerActivity } from "../../runtime/playerActivity.js";
 
 // Whether anything in the Fallback list has what its provider needs, and the
@@ -998,6 +999,7 @@ const Main = ({
       </Presence>
       {/* Same place on screen: the lasting borders note goes first so a
           passing fallback-switch notice draws over it, not under it. */}
+      <CloudSaveNotice />
       <BordersFallbackNotice />
       <FallbackSwitchNotice />
       <AgentWaitingNotice />
