@@ -3831,6 +3831,9 @@ const LibraryTopBar = ({ onOpenSettings }) => {
     setIsBusy(true);
     try {
       const { buffer, revision } = await downloadCloudSave(save.slotId);
+      // Before the import: in an empty library the imported game is the active one
+      // at once, the UI remounts around it, and this instance can close nothing.
+      setMenuOpen(false);
       const details = await importGameZipBuffer(buffer);
       const newId = details.game.id;
       setCloudLink(newId, { slotId: save.slotId, revision: revision || save.revision, syncedRound: save.round || 1, syncedDate: save.gameDate || "" });
@@ -3846,7 +3849,6 @@ const LibraryTopBar = ({ onOpenSettings }) => {
         await saveGame(newId, { name: save.name }, { refresh: false }).catch(() => {});
       }
       await refreshLibraryCatalog({ force: true });
-      setMenuOpen(false);
       await activateGame(newId);
     } catch (nextError) {
       setMenuOpen(true);

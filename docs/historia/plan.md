@@ -11,12 +11,16 @@ Tasks in order. "Yes" marks what the owner must approve, each time. The dated ve
 
 ## 2. The game's side
 
-- [ ] Bring over the game screens of pull request 1 (not its server)
-- [ ] Save by itself after every turn, with retry and a visible state
-- [ ] Offer the newest cloud game when the menu opens
-- [ ] List and restore older copies
-- [ ] Update notice and interface strings
-- [ ] Trace the npm packages that the audit flagged
+- [x] Bring over the game screens of pull request 1 (not its server)
+- [x] Save by itself after every turn, with retry and a visible state
+- [x] Offer the newest cloud game when the menu opens
+- [x] List and restore older copies
+- [x] Update notice and interface strings
+- [x] Trace the npm packages that the audit flagged
+
+Checked on December 22, 2026, on one machine with invented data: a computer-sized and a phone-sized browser against the Rust service in Cloudflare's local runtime. Turns were written straight into the game, because no AI key was used. Passed: save after a turn, Continue on an empty phone, two devices on one game, no connection and retry, an ended sign-in, going back to an older copy. That run was done by hand and is not in the test suite; the timers and retry have no automatic test yet.
+
+Packages, `npm audit --omit=dev` on December 22, 2026: 26 flagged (3 critical, 14 high, 9 moderate). Of the 130 packages in the website build, one is flagged: `fflate` (moderate, an endless loop on a malformed ZIP; fixed in 0.8.3). The others belong to the desktop app, its local server and the build tools.
 
 ## 3. Test site
 
