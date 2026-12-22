@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { Miniflare, Response } from "miniflare";
+import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 export const SITE = "https://historia.test";
@@ -45,7 +45,7 @@ export const start = async ({ build = "build", bindings = {} } = {}) => {
     .sort((a, b) => Number(b === "index.js") - Number(a === "index.js"))
     .map((file) => ({ type: file.endsWith(".wasm") ? "CompiledWasm" : "ESModule", path: path.join(dir, file) }));
   let certRequests = 0;
-  const mf = new Miniflare({
+  const mf = new Miniflare(convertV4MiniflareOptions({
     modulesRoot: dir,
     modules,
     compatibilityDate: "2026-11-04",
@@ -58,7 +58,7 @@ export const start = async ({ build = "build", bindings = {} } = {}) => {
       certRequests += 1;
       return Response.json(certs);
     },
-  });
+  }));
   await mf.ready;
   const db = await mf.getD1Database("DB");
   const files2 = await mf.getR2Bucket("SAVES");
