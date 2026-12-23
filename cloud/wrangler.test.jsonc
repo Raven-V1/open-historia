@@ -1,0 +1,30 @@
+{
+  // The test site only: its own address, storage and database, apart from the
+  // real site's wrangler.jsonc. After cloud/build-test-site.sh:
+  //   npx wrangler deploy --config cloud/wrangler.test.jsonc
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "belvenar-historia-test",
+  "main": "build/index.js",
+  "compatibility_date": "2026-11-04",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "../dist-web",
+    "binding": "ASSETS",
+    // Only the save service runs code. Every other address is a plain file.
+    "run_worker_first": ["/cloud", "/cloud/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "historia-saves-test",
+      "database_id": "24844c01-9d17-4ace-b515-669ce8609d22",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "SAVES", "bucket_name": "historia-saves-test" }],
+  // ACCESS_TEAM_DOMAIN and ACCESS_AUD are added once the sign-in for this
+  // address exists. Without them the service refuses everyone.
+  "vars": {}
+}

@@ -24,7 +24,8 @@ Packages, `npm audit --omit=dev` on December 22, 2026: 26 flagged (3 critical, 1
 
 ## 3. Test site
 
-- [ ] Yes: create the storage and database for the test site, and for the real one
+- [x] Storage and database for the test site: created December 22, 2026, on the free plan, after the owner said to go ahead
+- [ ] Yes: create the storage and database for the real site
 - [ ] Yes: Google sign-in, set up by the owner because it involves a secret
 - [ ] Yes: deploy the test site, behind the sign-in, with its own storage
 - [ ] Measure processing time per request against the free plan's 10 ms

@@ -31,3 +31,7 @@ npm test                   # both, against a local database and storage
 ```
 
 `package.json` here holds the test tool only. Nothing from npm is in the service.
+
+## Test site
+
+`wrangler.test.jsonc` describes a separate site, `belvenar-historia-test`, with its own storage and database (both named `historia-saves-test`). `build-test-site.sh` builds it. It is not deployed yet. Until its sign-in settings are filled in, the service refuses everyone there.
