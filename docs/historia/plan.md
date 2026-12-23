@@ -28,8 +28,10 @@ Packages, `npm audit --omit=dev` on December 22, 2026: 26 flagged (3 critical, 1
 - [ ] Yes: create the storage and database for the real site
 - [ ] Yes: Google sign-in, set up by the owner because it involves a secret
 - [x] Yes given December 22, 2026: test site `belvenar-historia-test`, built by Cloudflare from this branch with its own build key, behind Cloudflare Access for the owner's address only. Sign-in is by emailed code until Google is set up
-- [ ] Check the test site signed out, signed in, and on a phone
-- [ ] Measure processing time per request against the free plan's 10 ms
+- [x] Check the test site signed out (all reads, writes and forged tokens sent to the sign-in) and signed in (save, download, conflict, bad file, restore, delete, and Continue in a browser with an empty library)
+- [ ] Check the test site on a real phone
+- [x] Measure processing time per request against the free plan's 10 ms. December 22, 2026, 61 requests, none failed: reading 0 to 2 ms; repeated saves 1 to 7 ms; the first save after a pause 9 and 11 ms; the first request of all 10 ms; restore 9 ms
+- [ ] Bring the first save after a pause well under 10 ms, and measure it again after real pauses
 - [ ] Decide: Rust, or the JavaScript service of pull request 1 with its bug fixed
 
 ## 4. Release
