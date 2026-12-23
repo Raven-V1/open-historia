@@ -31,7 +31,8 @@ Packages, `npm audit --omit=dev` on December 22, 2026: 26 flagged (3 critical, 1
 - [x] Check the test site signed out (all reads, writes and forged tokens sent to the sign-in) and signed in (save, download, conflict, bad file, restore, delete, and Continue in a browser with an empty library)
 - [ ] Check the test site on a real phone
 - [x] Measure processing time per request against the free plan's 10 ms. December 22, 2026, 61 requests, none failed: reading 0 to 2 ms; repeated saves 1 to 7 ms; the first save after a pause 9 and 11 ms; the first request of all 10 ms; restore 9 ms
-- [ ] Bring the first save after a pause well under 10 ms, and measure it again after real pauses
+- [x] Cut the first save's cost: two trips to the database instead of six, and the service practises a save while it starts (`cloud/warm-up.js`). Before this, a save on a freshly started service took 17 ms
+- [ ] Measure that first save again on a freshly started service
 - [ ] Decide: Rust, or the JavaScript service of pull request 1 with its bug fixed
 
 ## 4. Release
