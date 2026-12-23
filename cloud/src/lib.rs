@@ -16,8 +16,11 @@ mod auth;
 mod limits;
 mod saves;
 
+use std::future::Future;
+use std::pin::Pin;
+
 use serde_json::{json, Value};
-use worker::{event, Context, Env, Headers, Method, Request, Response, Result};
+use worker::{event, Context, Env, Headers, Method, Request, Response, Result, Url};
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
@@ -39,7 +42,8 @@ async fn cloud(req: Request, env: &Env, path: &str) -> Result<Response> {
         return fail(401, "Not signed in through Cloudflare Access.");
     };
     let method = req.method();
-    if method != Method::Get && !from_this_site(&req)? {
+    let url = req.url()?;
+    if method != Method::Get && !from_this_site(&req, &url)? {
         return fail(403, "This change did not come from the game.");
     }
 
@@ -50,37 +54,42 @@ async fn cloud(req: Request, env: &Env, path: &str) -> Result<Response> {
 
     let parts: Vec<&str> = path.trim_end_matches('/').split('/').skip(2).collect();
     let store = saves::Store::new(env, player.owner)?;
-    match (method, parts.as_slice()) {
-        (Method::Get, ["v1", "me"]) => reply(200, &json!({ "email": player.email })),
-        (Method::Get, ["v1", "saves"]) => store.list().await,
-        (method, ["v1", "saves", slot, rest @ ..]) => {
-            if !limits::valid_slot_id(slot) {
-                return fail(400, "Bad save id.");
+    // Boxed so that each operation stays a separate piece of compiled code. The
+    // first request after a pause pays to load every piece it touches.
+    let work: Pin<Box<dyn Future<Output = Result<Response>> + '_>> =
+        match (method, parts.as_slice()) {
+            (Method::Get, ["v1", "me"]) => return reply(200, &json!({ "email": player.email })),
+            (Method::Get, ["v1", "saves"]) => Box::pin(store.list()),
+            (method, ["v1", "saves", slot, rest @ ..]) => {
+                if !limits::valid_slot_id(slot) {
+                    return fail(400, "Bad save id.");
+                }
+                let number = |text: &str| text.parse::<u32>().ok();
+                match (method, rest) {
+                    (Method::Put, []) => Box::pin(store.upload(req, &url, slot)),
+                    (Method::Delete, []) => Box::pin(store.delete(slot)),
+                    (Method::Get, ["file"]) => Box::pin(store.download(slot, None)),
+                    (Method::Get, ["copies"]) => Box::pin(store.copies(slot)),
+                    (Method::Get, ["copies", revision, "file"]) => match number(revision) {
+                        Some(revision) => Box::pin(store.download(slot, Some(revision))),
+                        None => return fail(400, "Bad copy number."),
+                    },
+                    (Method::Post, ["copies", revision, "restore"]) => match number(revision) {
+                        Some(revision) => Box::pin(store.restore(&url, slot, revision)),
+                        None => return fail(400, "Bad copy number."),
+                    },
+                    _ => return fail(404, "Not found."),
+                }
             }
-            match (method, rest) {
-                (Method::Put, []) => store.upload(req, slot).await,
-                (Method::Delete, []) => store.delete(slot).await,
-                (Method::Get, ["file"]) => store.download(slot, None).await,
-                (Method::Get, ["copies"]) => store.copies(slot).await,
-                (Method::Get, ["copies", revision, "file"]) => match revision.parse() {
-                    Ok(revision) => store.download(slot, Some(revision)).await,
-                    Err(_) => fail(400, "Bad copy number."),
-                },
-                (Method::Post, ["copies", revision, "restore"]) => match revision.parse() {
-                    Ok(revision) => store.restore(&req, slot, revision).await,
-                    Err(_) => fail(400, "Bad copy number."),
-                },
-                _ => fail(404, "Not found."),
-            }
-        }
-        _ => fail(404, "Not found."),
-    }
+            _ => return fail(404, "Not found."),
+        };
+    work.await
 }
 
 /// Browsers put the calling page's address in Origin on every change. Another
 /// website cannot fake it, so it cannot save or delete in the player's name.
-fn from_this_site(req: &Request) -> Result<bool> {
-    let ours = req.url()?.origin().ascii_serialization();
+fn from_this_site(req: &Request, url: &Url) -> Result<bool> {
+    let ours = url.origin().ascii_serialization();
     Ok(req
         .headers()
         .get("origin")?

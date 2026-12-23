@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use serde::Deserialize;
 use wasm_bindgen::{JsCast, JsValue};
-use worker::{Date, Env, Fetch, Request, Result, Url};
+use worker::{Env, Fetch, Request, Result, Url};
 
 const KEYS_TTL_MS: u64 = 60 * 60 * 1000;
 const KEYS_RETRY_MS: u64 = 60 * 1000;
@@ -114,12 +114,7 @@ async fn verified_email(token: &str, team: &str, audience: &str) -> Option<Strin
         return None;
     }
     let claims: Claims = serde_json::from_slice(&base64url(body)?).ok()?;
-    claims_email(
-        claims,
-        team,
-        audience,
-        Date::now().as_millis() as f64 / 1000.0,
-    )
+    claims_email(claims, team, audience, js_sys::Date::now() / 1000.0)
 }
 
 fn claims_email(claims: Claims, team: &str, audience: &str, now: f64) -> Option<String> {
@@ -140,7 +135,7 @@ fn claims_email(claims: Claims, team: &str, audience: &str, now: f64) -> Option<
 /// soon and made-up ids cannot cause a flood of requests.
 async fn signing_key(team: &str, kid: &str) -> Option<Jwk> {
     let url = format!("{team}/cdn-cgi/access/certs");
-    let now = Date::now().as_millis();
+    let now = js_sys::Date::now() as u64;
     let (found, fresh) = KEYS.with_borrow(|cache| {
         let age = now.saturating_sub(cache.at);
         let same = cache.url == url;

@@ -10,8 +10,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use wasm_bindgen::JsValue;
 use worker::{
-    Bucket, D1Database, D1PreparedStatement, Data, Date, Env, HttpMetadata, Range, Request,
-    Response, ResponseBody, Result,
+    Bucket, D1Database, D1PreparedStatement, D1Result, Data, Env, HttpMetadata, Range, Request,
+    Response, ResponseBody, Result, Url,
 };
 
 use crate::{auth, fail, limits, private_headers, reply};
@@ -131,6 +131,7 @@ impl Meta {
     }
 }
 
+const CURRENT: &str = "SELECT * FROM saves WHERE owner = ? AND slot_id = ?";
 const COPY_AS_ROW: &str =
     "SELECT slot_id, revision, file_key, bytes, name, country, game_date, round, \
      scenario_name, device, NULL AS created_at, saved_at AS updated_at FROM save_copies \
@@ -152,12 +153,7 @@ impl Store {
     }
 
     async fn current(&self, slot: &str) -> Result<Option<SaveRow>> {
-        self.query(
-            "SELECT * FROM saves WHERE owner = ? AND slot_id = ?",
-            &[slot.into()],
-        )?
-        .first(None)
-        .await
+        self.query(CURRENT, &[slot.into()])?.first(None).await
     }
 
     async fn copy(&self, slot: &str, revision: u32) -> Result<Option<SaveRow>> {
@@ -225,7 +221,7 @@ impl Store {
         Ok(Response::from_body(body?)?.with_headers(headers))
     }
 
-    pub async fn upload(&self, req: Request, slot: &str) -> Result<Response> {
+    pub async fn upload(&self, req: Request, url: &Url, slot: &str) -> Result<Response> {
         let Some(bytes) = req
             .headers()
             .get("content-length")?
@@ -242,13 +238,12 @@ impl Store {
         let Some(meta) = Meta::read(&req)? else {
             return fail(400, "The save's description could not be read.");
         };
-        let current = self.current(slot).await?;
-        if let Some(conflict) = conflict(&req, current.as_ref())? {
-            return Ok(conflict);
-        }
-        if let Some(refusal) = self.over_limit(bytes).await? {
+        let base = Base::read(url);
+        let found = self.look_up(slot, &base, None).await?;
+        if let Some(refusal) = found.refusal(&base, bytes)? {
             return Ok(refusal);
         }
+        let current = found.current;
         let Some(body) = req.inner().body() else {
             return fail(400, "The upload was empty.");
         };
@@ -266,18 +261,16 @@ impl Store {
     }
 
     /// Puts an older copy back on top as a new revision. Nothing is removed.
-    pub async fn restore(&self, req: &Request, slot: &str, revision: u32) -> Result<Response> {
-        let (Some(current), Some(old)) =
-            (self.current(slot).await?, self.copy(slot, revision).await?)
-        else {
+    pub async fn restore(&self, url: &Url, slot: &str, revision: u32) -> Result<Response> {
+        let base = Base::read(url);
+        let mut found = self.look_up(slot, &base, Some(revision)).await?;
+        let (Some(_), Some(old)) = (&found.current, found.copy.take()) else {
             return fail(404, "That copy no longer exists.");
         };
-        if let Some(conflict) = conflict(req, Some(&current))? {
-            return Ok(conflict);
-        }
-        if let Some(refusal) = self.over_limit(old.bytes).await? {
+        if let Some(refusal) = found.refusal(&base, old.bytes)? {
             return Ok(refusal);
         }
+        let current = found.current;
         let Some(object) = self.files.get(&old.file_key).execute().await? else {
             return fail(404, "That copy's file is missing.");
         };
@@ -289,7 +282,7 @@ impl Store {
             return fail(404, "That copy's file is missing.");
         };
         self.put(&key, Data::ReadableStream(stream)).await?;
-        self.commit(slot, Some(&current), &key, old.bytes, old.details())
+        self.commit(slot, current.as_ref(), &key, old.bytes, old.details())
             .await
     }
 
@@ -358,39 +351,44 @@ impl Store {
         Ok(body.bytes().await? == *b"PK\x03\x04")
     }
 
-    /// Counts this upload against the day, and checks the total storage.
-    async fn over_limit(&self, bytes: u64) -> Result<Option<Response>> {
-        let stored = self
-            .db
-            .prepare("SELECT COALESCE(SUM(bytes), 0) AS total FROM save_copies")
-            .first::<f64>(Some("total"))
-            .await?
-            .unwrap_or(0.0);
-        if stored as u64 + bytes > limits::MAX_TOTAL_BYTES {
-            return fail(
-                507,
-                "Cloud storage is full. Delete a cloud game to make room.",
-            )
-            .map(Some);
-        }
+    /// Everything a save needs to know first, in one trip to the database: each
+    /// trip costs processing time, and the free plan allows 10 ms a request.
+    /// Also counts the save against the day, unless it is refused as a conflict.
+    async fn look_up(&self, slot: &str, base: &Base, copy: Option<u32>) -> Result<Found> {
         let today = now().get(..10).unwrap_or_default().to_owned();
-        let counted = self
-            .query(
-                "INSERT INTO upload_days (owner, day, uploads) VALUES (?, ?, 1) \
+        let mut asks = vec![
+            self.query(CURRENT, &[slot.into()])?,
+            self.db
+                .prepare("SELECT COALESCE(SUM(bytes), 0) AS total FROM save_copies"),
+            self.query(
+                "INSERT INTO upload_days (owner, day, uploads) SELECT ?, ?, 1 \
+                 WHERE ? = 1 OR NOT EXISTS \
+                 (SELECT 1 FROM saves WHERE owner = ? AND slot_id = ? AND revision IS NOT ?) \
                  ON CONFLICT (owner, day) DO UPDATE SET uploads = uploads + 1 WHERE uploads < ? \
                  RETURNING uploads",
-                &[today.into(), limits::MAX_UPLOADS_A_DAY.into()],
-            )?
-            .first::<u32>(Some("uploads"))
-            .await?;
-        if counted.is_none() {
-            return fail(
-                429,
-                "Too many cloud saves today. The game is still saved on this device.",
-            )
-            .map(Some);
+                &[
+                    today.into(),
+                    u32::from(base.force).into(),
+                    JsValue::from(&self.owner),
+                    slot.into(),
+                    base.revision.map_or(JsValue::NULL, JsValue::from),
+                    limits::MAX_UPLOADS_A_DAY.into(),
+                ],
+            )?,
+        ];
+        if let Some(revision) = copy {
+            asks.push(self.query(
+                &format!("{COPY_AS_ROW} AND revision = ?"),
+                &[slot.into(), revision.into()],
+            )?);
         }
-        Ok(None)
+        let answers = self.db.batch(asks).await?;
+        Ok(Found {
+            current: first(answers.first())?,
+            stored: first::<Total>(answers.get(1))?.map_or(0.0, |t| t.total),
+            counted: first::<Uploads>(answers.get(2))?.is_some(),
+            copy: first(answers.get(3))?,
+        })
     }
 
     /// Moves the game to the new file, if nobody saved in between.
@@ -434,10 +432,23 @@ impl Store {
              device, updated_at FROM saves WHERE owner = ? AND slot_id = ? AND file_key = ?",
             &[slot.into(), key.into()],
         )?;
-        self.db.batch(vec![claim, record]).await?;
-
-        let latest = self.copy_by_key(slot, key).await?;
-        let Some(saved) = latest else {
+        let answers = self
+            .db
+            .batch(vec![
+                claim,
+                record,
+                self.query(
+                    &format!("{COPY_AS_ROW} AND file_key = ?"),
+                    &[slot.into(), key.into()],
+                )?,
+                self.query(
+                    "SELECT revision, file_key, saved_at FROM save_copies WHERE owner = ? AND slot_id = ? \
+                     ORDER BY revision DESC",
+                    &[slot.into()],
+                )?,
+            ])
+            .await?;
+        let Some(saved) = first::<SaveRow>(answers.get(2))? else {
             self.files.delete(key).await?;
             let winner = self.current(slot).await?;
             return conflict_reply(
@@ -446,7 +457,12 @@ impl Store {
             );
         };
         // The save itself is done; failing to tidy up must not report it as failed.
-        if let Err(error) = self.drop_old_copies(slot).await {
+        let copies = answers.get(3).map_or(Ok(Vec::new()), |r| r.results());
+        let tidied = match copies {
+            Ok(copies) => self.drop_old_copies(slot, copies).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = tidied {
             worker::console_error!("cloud: old copies not removed: {error}");
         }
         reply(
@@ -455,25 +471,7 @@ impl Store {
         )
     }
 
-    async fn copy_by_key(&self, slot: &str, key: &str) -> Result<Option<SaveRow>> {
-        self.query(
-            &format!("{COPY_AS_ROW} AND file_key = ?"),
-            &[slot.into(), key.into()],
-        )?
-        .first(None)
-        .await
-    }
-
-    async fn drop_old_copies(&self, slot: &str) -> Result<()> {
-        let copies = self
-            .query(
-                "SELECT revision, file_key, saved_at FROM save_copies WHERE owner = ? AND slot_id = ? \
-                 ORDER BY revision DESC",
-                &[slot.into()],
-            )?
-            .all()
-            .await?
-            .results::<Copy>()?;
+    async fn drop_old_copies(&self, slot: &str, copies: Vec<Copy>) -> Result<()> {
         let ages: Vec<_> = copies
             .iter()
             .map(|c| (c.revision, c.saved_at.clone()))
@@ -503,28 +501,81 @@ impl Store {
     }
 }
 
-/// Refuses a change made from an older revision than the cloud has, unless the
-/// player was asked and chose to replace it (force). The replaced copy is kept
-/// among the older ones either way.
-fn conflict(req: &Request, current: Option<&SaveRow>) -> Result<Option<Response>> {
-    let Some(current) = current else {
-        return Ok(None);
-    };
-    let url = req.url()?;
-    let value = |name: &str| {
-        url.query_pairs()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.into_owned())
-    };
-    let base = value("baseRevision").and_then(|text| text.parse::<u32>().ok());
-    if value("force").as_deref() == Some("1") || base == Some(current.revision) {
-        return Ok(None);
+/// The revision this device last saw, and whether the player was asked and chose
+/// to replace whatever is there.
+struct Base {
+    revision: Option<u32>,
+    force: bool,
+}
+
+impl Base {
+    fn read(url: &Url) -> Self {
+        let value = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+        };
+        Self {
+            revision: value("baseRevision").and_then(|text| text.parse().ok()),
+            force: value("force").as_deref() == Some("1"),
+        }
     }
-    conflict_reply(
-        "The cloud copy was saved from another device since this one last saw it.",
-        Some(current),
-    )
-    .map(Some)
+}
+
+#[derive(Deserialize)]
+struct Total {
+    total: f64,
+}
+
+#[derive(Deserialize)]
+struct Uploads {
+    #[serde(rename = "uploads")]
+    _uploads: u32,
+}
+
+struct Found {
+    current: Option<SaveRow>,
+    stored: f64,
+    counted: bool,
+    copy: Option<SaveRow>,
+}
+
+impl Found {
+    /// Refuses a change made from an older revision than the cloud has, unless
+    /// it is forced (the replaced copy is kept among the older ones either way),
+    /// and a change that would go over a limit.
+    fn refusal(&self, base: &Base, bytes: u64) -> Result<Option<Response>> {
+        if let Some(current) = &self.current {
+            if !base.force && base.revision != Some(current.revision) {
+                return conflict_reply(
+                    "The cloud copy was saved from another device since this one last saw it.",
+                    Some(current),
+                )
+                .map(Some);
+            }
+        }
+        if self.stored as u64 + bytes > limits::MAX_TOTAL_BYTES {
+            return fail(
+                507,
+                "Cloud storage is full. Delete a cloud game to make room.",
+            )
+            .map(Some);
+        }
+        if !self.counted {
+            return fail(
+                429,
+                "Too many cloud saves today. The game is still saved on this device.",
+            )
+            .map(Some);
+        }
+        Ok(None)
+    }
+}
+
+/// The first row of one answer in a batch.
+fn first<T: serde::de::DeserializeOwned>(answer: Option<&D1Result>) -> Result<Option<T>> {
+    let rows = answer.map_or(Ok(Vec::new()), |a| a.results::<T>())?;
+    Ok(rows.into_iter().next())
 }
 
 fn conflict_reply(message: &str, save: Option<&SaveRow>) -> Result<Response> {
@@ -535,7 +586,7 @@ fn conflict_reply(message: &str, save: Option<&SaveRow>) -> Result<Response> {
 }
 
 fn now() -> String {
-    js_sys::Date::new(&JsValue::from(Date::now().as_millis() as f64))
+    js_sys::Date::new(&JsValue::from(js_sys::Date::now()))
         .to_iso_string()
         .into()
 }
