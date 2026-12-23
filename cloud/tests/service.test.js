@@ -251,3 +251,25 @@ test("with a setting missing, everyone is refused", async () => {
     }
   }
 });
+
+test("the warm-up practises a save at startup and puts everything back", async () => {
+  const probe = await start({ entry: "tests/warm-up-probe.js" });
+  try {
+    assert.deepEqual(await (await probe.call("GET", "/")).json(), { practice: "done", native: true });
+  } finally {
+    await probe.stop();
+  }
+});
+
+test("the warm-up's pretend sign-in opens nothing", async () => {
+  const practice = await import("../build/practice-token.js");
+  const fresh = await start();
+  try {
+    for (const [method, address] of PRIVATE) {
+      const response = await fresh.call(method, address, { auth: practice.token, body: method === "PUT" ? zip() : undefined });
+      assert.equal(response.status, 401, `${method} ${address}`);
+    }
+  } finally {
+    await fresh.stop();
+  }
+});

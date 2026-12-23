@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Test tool only. Nothing here is part of the website or the service.",
   "scripts": {
-    "build": "worker-build --release",
+    "build": "worker-build --release && node practice-token.mjs",
     "build:crash-test": "worker-build --release --out-dir build-crash --features crash-test",
     "test": "node --test tests/*.test.js"
   },

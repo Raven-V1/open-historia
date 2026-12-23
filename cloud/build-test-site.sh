@@ -14,5 +14,5 @@ if ! worker-build --version 2>/dev/null | grep -q '0\.9\.0'; then
   cargo install worker-build --version 0.9.0 --locked
 fi
 
-(cd cloud && worker-build --release)
+(cd cloud && worker-build --release && node practice-token.mjs)
 npm run build:web

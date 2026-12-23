@@ -25,7 +25,7 @@ Then, in this folder:
 
 ```bash
 cargo test                 # the rules that need no server
-npm run build              # the service, into build/
+npm run build              # the service, into build/, and the sign-in warm-up.js practises with
 npm run build:crash-test   # the same with a route that crashes, for one test
 npm test                   # both, against a local database and storage
 ```
@@ -35,3 +35,5 @@ npm test                   # both, against a local database and storage
 ## Test site
 
 `wrangler.test.jsonc` describes a separate site, `belvenar-historia-test`, with its own storage and database (both named `historia-saves-test`). `build-test-site.sh` builds it. Cloudflare builds it from this branch. Cloudflare Access stands in front of the whole address, and the service checks the sign-in again itself.
+
+`start.js` is the entry. A service that has been idle must load its compiled code again, and on the free plan a first save spent 17 ms on that, over the limit of 10 ms a request. `warm-up.js` therefore practises one save on pretend storage while the service starts, which has its own allowance of 1 second. The pretend sign-in is made fresh by each build, and the tests check that it opens nothing.

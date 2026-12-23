@@ -37,11 +37,13 @@ export const zip = (size = 64, fill = 1) => {
   return bytes;
 };
 
-export const start = async ({ build = "build", bindings = {} } = {}) => {
-  const dir = path.join(root, build);
-  const files = readdirSync(dir, { recursive: true }).map(String);
-  const modules = files
-    .filter((file) => /\.(js|mjs|wasm)$/.test(file))
+export const start = async ({ build, entry = build ? undefined : "start.js", bindings = {} } = {}) => {
+  // The deployed entry, or a plain build without the warm-up.
+  const dir = entry ? root : path.join(root, build);
+  const files = entry
+    ? [entry, "start.js", "warm-up.js", "build/index.js", "build/practice-token.js", "build/index_bg.wasm"]
+    : readdirSync(dir, { recursive: true }).map(String).filter((file) => /\.(js|mjs|wasm)$/.test(file));
+  const modules = [...new Set(files)]
     .sort((a, b) => Number(b === "index.js") - Number(a === "index.js"))
     .map((file) => ({ type: file.endsWith(".wasm") ? "CompiledWasm" : "ESModule", path: path.join(dir, file) }));
   let certRequests = 0;
