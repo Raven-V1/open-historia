@@ -24,7 +24,10 @@
     }
   ],
   "r2_buckets": [{ "binding": "SAVES", "bucket_name": "historia-saves-test" }],
-  // ACCESS_TEAM_DOMAIN and ACCESS_AUD are added once the sign-in for this
-  // address exists. Without them the service refuses everyone.
-  "vars": {}
+  // Which sign-in to trust. Both are public names, not secrets: the sign-in
+  // page's own address shows them.
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "sweet-brook-2594.cloudflareaccess.com",
+    "ACCESS_AUD": "f52a9a4179a3487f2589b31fe943190b37d04f39fdd18535972132276a0c68bd"
+  }
 }

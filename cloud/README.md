@@ -1,6 +1,6 @@
 # Cloud save service
 
-Keeps the player's games online so another device can carry on with them. It is a Cloudflare Worker written in Rust. What it does exactly is in [docs/historia/spec.md](../docs/historia/spec.md). It is not deployed, and the site's `wrangler.jsonc` does not use it yet.
+Keeps the player's games online so another device can carry on with them. It is a Cloudflare Worker written in Rust. What it does exactly is in [docs/historia/spec.md](../docs/historia/spec.md). It runs on a test site only: the site's `wrangler.jsonc` does not use it yet.
 
 | File | What is in it |
 | --- | --- |
@@ -34,4 +34,4 @@ npm test                   # both, against a local database and storage
 
 ## Test site
 
-`wrangler.test.jsonc` describes a separate site, `belvenar-historia-test`, with its own storage and database (both named `historia-saves-test`). `build-test-site.sh` builds it. It is not deployed yet. Until its sign-in settings are filled in, the service refuses everyone there.
+`wrangler.test.jsonc` describes a separate site, `belvenar-historia-test`, with its own storage and database (both named `historia-saves-test`). `build-test-site.sh` builds it. Cloudflare builds it from this branch. Cloudflare Access stands in front of the whole address, and the service checks the sign-in again itself.
