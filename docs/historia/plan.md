@@ -27,7 +27,8 @@ Packages, `npm audit --omit=dev` on December 22, 2026: 26 flagged (3 critical, 1
 - [x] Storage and database for the test site: created December 22, 2026, on the free plan, after the owner said to go ahead
 - [ ] Yes: create the storage and database for the real site
 - [ ] Yes: Google sign-in, set up by the owner because it involves a secret
-- [ ] Yes: deploy the test site, behind the sign-in, with its own storage
+- [x] Yes given December 22, 2026: test site `belvenar-historia-test`, built by Cloudflare from this branch with its own build key, behind Cloudflare Access for the owner's address only. Sign-in is by emailed code until Google is set up
+- [ ] Check the test site signed out, signed in, and on a phone
 - [ ] Measure processing time per request against the free plan's 10 ms
 - [ ] Decide: Rust, or the JavaScript service of pull request 1 with its bug fixed
 
